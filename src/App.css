@@ -284,3 +284,18 @@ h1 {
   color: #52525b;
   font-size: 13px;
 }
+
+.error-message {
+  margin-top: 16px;
+  padding: 12px 16px;
+  background: #7f1d1d;
+  border: 1px solid #ef4444;
+  border-radius: 8px;
+  color: #fca5a5;
+  font-size: 14px;
+}
+
+.pipeline-status.failed {
+  background: #7f1d1d;
+  color: #ef4444;
+}

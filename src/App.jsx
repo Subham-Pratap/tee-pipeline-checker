@@ -69,7 +69,7 @@ function PipelineStep({ name, status, duration, log }) {
     failed: { icon: <XIcon />, color: "#ef4444", bg: "#7f1d1d" },
   };
 
-  const config = statusConfig[status];
+  const config = statusConfig[status] || statusConfig.pending;
 
   return (
     <div className="step">
@@ -109,7 +109,7 @@ function PipelineStage({ name, steps, status }) {
       <div className="stage-header">
         <div
           className="stage-indicator"
-          style={{ background: statusColors[status] }}
+          style={{ background: statusColors[status] || statusColors.pending }}
         />
         <h3>{name}</h3>
       </div>
@@ -122,172 +122,121 @@ function PipelineStage({ name, steps, status }) {
   );
 }
 
+// API URL - change this when you deploy the backend
+const API_URL = "https://tee-pipeline-backend.onrender.com";
+
 // Main App Component
 function App() {
   const [repoUrl, setRepoUrl] = useState("");
   const [isRunning, setIsRunning] = useState(false);
   const [pipelineData, setPipelineData] = useState(null);
+  const [error, setError] = useState(null);
 
-  // Initial pipeline structure
-  const initialPipeline = [
-    {
-      name: "Setup",
-      status: "pending",
-      steps: [
-        {
-          name: "Clone Repository",
-          status: "pending",
-          duration: null,
-          log: null,
-        },
-        {
-          name: "Detect Project Type",
-          status: "pending",
-          duration: null,
-          log: null,
-        },
-      ],
-    },
-    {
-      name: "Analysis",
-      status: "pending",
-      steps: [
-        {
-          name: "SGX SDK Detection",
-          status: "pending",
-          duration: null,
-          log: null,
-        },
-        {
-          name: "Enclave Config Audit",
-          status: "pending",
-          duration: null,
-          log: null,
-        },
-        {
-          name: "Secrets Exposure Check",
-          status: "pending",
-          duration: null,
-          log: null,
-        },
-      ],
-    },
-    {
-      name: "Report",
-      status: "pending",
-      steps: [
-        {
-          name: "Generate Results",
-          status: "pending",
-          duration: null,
-          log: null,
-        },
-      ],
-    },
-  ];
-
-  // Simulated log outputs
-  const simulationLogs = [
-    `$ git clone ${repoUrl || "https://github.com/example/sgx-app.git"}
-Cloning into 'sgx-app'...
-remote: Enumerating objects: 142, done.
-remote: Counting objects: 100% (142/142), done.
-Receiving objects: 100% (142/142), 28.5 KiB | 1.2 MiB/s, done.
-✓ Repository cloned successfully`,
-
-    `$ Analyzing project structure...
-Found: Makefile, enclave.config.xml, App.cpp
-Found: Enclave.edl (EDL definition file)
-Found: Enclave.cpp (Trusted code)
-✓ Detected: Intel SGX Project (C++ with SDK)`,
-
-    `$ Checking for SGX SDK usage patterns...
-✓ Found sgx_create_enclave() in App.cpp:45
-✓ Found sgx_destroy_enclave() in App.cpp:128
-✓ Found ECALL definitions in Enclave.edl
-✓ SGX SDK properly integrated`,
-
-    `$ Auditing enclave.config.xml...
-  <DisableDebug>1</DisableDebug> ✓ Debug disabled
-  <HeapMaxSize>0x100000</HeapMaxSize> ✓ 1MB heap
-  <StackMaxSize>0x40000</StackMaxSize> ✓ 256KB stack
-  <TCSNum>10</TCSNum> ✓ Thread count OK
-✓ Enclave configuration secure`,
-
-    `$ Scanning for exposed secrets...
-Checking App.cpp... OK
-Checking Enclave.cpp... OK
-Checking config files... OK
-⚠ Warning: Found potential API key pattern in utils.h:23
-  Recommendation: Move to enclave trusted code
-✓ Scan complete (1 warning)`,
-
-    `╔══════════════════════════════════════╗
-║     TEE ANALYSIS COMPLETE            ║
-╠══════════════════════════════════════╣
-║  Tests Passed: 4/5                   ║
-║  Warnings: 1                         ║
-║  Status: PASSED WITH WARNINGS        ║
-╚══════════════════════════════════════╝`,
-  ];
-
-  const runPipeline = () => {
+  const runPipeline = async () => {
     if (!repoUrl) return;
 
     setIsRunning(true);
-    setPipelineData(JSON.parse(JSON.stringify(initialPipeline)));
+    setError(null);
+    setPipelineData(null);
 
-    let step = 0;
-    const totalSteps = 6;
+    // Show initial loading state
+    setPipelineData([
+      {
+        name: "Setup",
+        status: "running",
+        steps: [
+          {
+            name: "Clone Repository",
+            status: "running",
+            duration: null,
+            log: null,
+          },
+          {
+            name: "Detect Project Type",
+            status: "pending",
+            duration: null,
+            log: null,
+          },
+        ],
+      },
+      {
+        name: "Analysis",
+        status: "pending",
+        steps: [
+          {
+            name: "SGX SDK Detection",
+            status: "pending",
+            duration: null,
+            log: null,
+          },
+          {
+            name: "Enclave Config Audit",
+            status: "pending",
+            duration: null,
+            log: null,
+          },
+          {
+            name: "Secrets Exposure Check",
+            status: "pending",
+            duration: null,
+            log: null,
+          },
+        ],
+      },
+      {
+        name: "Report",
+        status: "pending",
+        steps: [
+          {
+            name: "Generate Results",
+            status: "pending",
+            duration: null,
+            log: null,
+          },
+        ],
+      },
+    ]);
 
-    const interval = setInterval(() => {
-      setPipelineData((prev) => {
-        const newData = JSON.parse(JSON.stringify(prev));
-        let stepCount = 0;
-
-        for (let i = 0; i < newData.length; i++) {
-          for (let j = 0; j < newData[i].steps.length; j++) {
-            if (stepCount === step) {
-              newData[i].steps[j].status = "running";
-              newData[i].status = "running";
-            } else if (stepCount < step) {
-              newData[i].steps[j].status = "passed";
-              newData[i].steps[j].duration = `${(
-                Math.random() * 2 +
-                0.5
-              ).toFixed(1)}s`;
-              newData[i].steps[j].log = simulationLogs[stepCount];
-
-              const allStepsDone = newData[i].steps.every(
-                (s) => s.status === "passed" || s.status === "failed"
-              );
-              if (allStepsDone) {
-                newData[i].status = "passed";
-              }
-            }
-            stepCount++;
-          }
-        }
-
-        return newData;
+    try {
+      const response = await fetch(`${API_URL}/analyze`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ repo_url: repoUrl }),
       });
 
-      step++;
-      if (step > totalSteps) {
-        clearInterval(interval);
-        setIsRunning(false);
-
-        setPipelineData((prev) => {
-          const newData = JSON.parse(JSON.stringify(prev));
-          newData[2].steps[0].status = "passed";
-          newData[2].steps[0].duration = "0.3s";
-          newData[2].steps[0].log = simulationLogs[5];
-          newData[2].status = "passed";
-          return newData;
-        });
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.detail || "Analysis failed");
       }
-    }, 1500);
+
+      const data = await response.json();
+      setPipelineData(data.stages);
+    } catch (err) {
+      setError(err.message);
+      setPipelineData((prev) => {
+        if (!prev) return null;
+        const newData = JSON.parse(JSON.stringify(prev));
+        newData[0].status = "failed";
+        newData[0].steps[0].status = "failed";
+        newData[0].steps[0].log = `✗ Error: ${err.message}`;
+        return newData;
+      });
+    } finally {
+      setIsRunning(false);
+    }
   };
+
+  // Calculate overall status
+  const getOverallStatus = () => {
+    if (!pipelineData) return null;
+    if (isRunning) return "running";
+    const hasFailed = pipelineData.some((stage) => stage.status === "failed");
+    return hasFailed ? "failed" : "passed";
+  };
+
+  const overallStatus = getOverallStatus();
 
   return (
     <div className="app">
@@ -311,6 +260,9 @@ Checking config files... OK
               value={repoUrl}
               onChange={(e) => setRepoUrl(e.target.value)}
               disabled={isRunning}
+              onKeyDown={(e) =>
+                e.key === "Enter" && !isRunning && repoUrl && runPipeline()
+              }
             />
             <button
               className="run-button"
@@ -319,25 +271,24 @@ Checking config files... OK
             >
               {isRunning ? (
                 <>
-                  <Spinner /> Running...
+                  <Spinner /> Analyzing...
                 </>
               ) : (
                 <>▶ Run Analysis</>
               )}
             </button>
           </div>
+          {error && <div className="error-message">⚠️ {error}</div>}
         </section>
 
         <section className="pipeline-section">
           <div className="pipeline-header">
             <span className="pipeline-title">Pipeline</span>
             {pipelineData && (
-              <span
-                className={`pipeline-status ${
-                  isRunning ? "running" : "passed"
-                }`}
-              >
-                {isRunning ? "● Running" : "✓ Complete"}
+              <span className={`pipeline-status ${overallStatus}`}>
+                {overallStatus === "running" && "● Running"}
+                {overallStatus === "passed" && "✓ Passed"}
+                {overallStatus === "failed" && "✗ Failed"}
               </span>
             )}
           </div>
@@ -355,7 +306,7 @@ Checking config files... OK
         </section>
 
         <footer className="footer">
-          TEE Pipeline Checker • Built with React
+          TEE Pipeline Checker • Built with React + FastAPI
         </footer>
       </div>
     </div>
